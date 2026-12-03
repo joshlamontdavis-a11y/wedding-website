@@ -152,7 +152,8 @@
   .rsvp-suggest-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; letter-spacing: .02em; color: var(--rsvp-accent-dark); }
   .rsvp-suggest .rsvp-matches { margin-top: 0; gap: 10px; transition: opacity .15s; }
   .rsvp-suggest.is-updating .rsvp-matches { opacity: .55; }
-  .rsvp-suggest .rsvp-match { animation: rsvp-in .25s ease both; }
+  .rsvp-suggest .rsvp-match { padding: 12px 16px; animation: rsvp-in .25s ease both; }
+  .rsvp-suggest .rsvp-match-name { font-size: 21px; }
   .rsvp-suggest-status { margin: -6px 0 16px; font-size: 14px; color: var(--rsvp-muted); }
   .rsvp-suggest-status:empty { display: none; }
 
@@ -248,17 +249,17 @@
 
   <p class="rsvp-demo" id="rsvp-demo" hidden>
     <strong>Preview mode.</strong> This page is using sample guests until you paste your Apps Script URL into the settings.
-    Try typing <em>Jon Sampel</em>, <em>Kate Exampel</em>, or <em>Bob Demo</em>.
+    Try typing <em>Jo</em>, <em>Sam</em>, <em>Kate</em>, or <em>Bob Demo</em>.
   </p>
 
   <!-- Step 1: type a name. "Is this you?" matches show up underneath while typing. -->
   <section class="rsvp-step" data-step="find">
     <div class="rsvp-card">
       <h2 class="rsvp-title" tabindex="-1">Find your invitation</h2>
-      <p class="rsvp-help">Start typing your first and last name. If you're replying for your family, any one name will do.</p>
+      <p class="rsvp-help">Start typing your first or last name. If you're replying for your family, any one name will do.</p>
       <form id="rsvp-find" novalidate>
         <label class="rsvp-label" for="rsvp-name">Your name</label>
-        <input class="rsvp-input" id="rsvp-name" type="text" autocomplete="name" autocapitalize="words" spellcheck="false" placeholder="First and last name" aria-controls="rsvp-suggest" aria-describedby="rsvp-suggest-status">
+        <input class="rsvp-input" id="rsvp-name" type="text" autocomplete="name" autocapitalize="words" spellcheck="false" placeholder="Your first or last name" aria-controls="rsvp-suggest" aria-describedby="rsvp-suggest-status">
         <p class="rsvp-error" id="rsvp-find-error" role="alert" hidden></p>
         <div class="rsvp-suggest" id="rsvp-suggest" hidden>
           <p class="rsvp-suggest-title">Is this you? Tap your name.</p>
@@ -365,7 +366,7 @@ const RSVP_CONFIG = {
 
   function friendlyError(code) {
     const help = RSVP_CONFIG.helpText ? ' ' + RSVP_CONFIG.helpText : '';
-    if (code === 'need_full_name') return 'Please enter your first and last name.';
+    if (code === 'need_full_name') return 'Please type at least two letters of your name.';
     if (code === 'closed') return 'RSVPs are now closed.' + help;
     if (code === 'not_found') return "We couldn't find that invitation anymore. Please start over and search again." + help;
     return 'Something went wrong on our end. Please try again in a minute.' + help;
@@ -413,11 +414,9 @@ const RSVP_CONFIG = {
 
   function cleanName(text) { return text.trim().replace(/\s+/g, ' '); }
 
-  // Start searching once there's a first name and at least two letters of a last name.
-  // (Single letters never search, so nobody can list the guests by typing "a".)
+  // Start searching after two letters of a first or last name.
   function readyToSearch(name) {
-    const words = name.split(' ');
-    return words.length >= 2 && words[words.length - 1].replace(/[^a-z]/gi, '').length >= 2;
+    return name.split(' ')[0].replace(/[^a-z]/gi, '').length >= 2;
   }
 
   function setStatus(text) { statusLine.textContent = text || ''; }
@@ -486,7 +485,7 @@ const RSVP_CONFIG = {
         contact.textContent = RSVP_CONFIG.helpText;
         contact.hidden = !RSVP_CONFIG.helpText;
       } else {
-        setStatus('No match yet. Keep typing your full name.');
+        setStatus('No match yet. Keep typing your name.');
       }
       return;
     }
@@ -543,7 +542,7 @@ const RSVP_CONFIG = {
     e.preventDefault();
     clearTimeout(live.timer);
     const name = cleanName(nameInput.value);
-    if (name.split(' ').length < 2) {
+    if (!readyToSearch(name)) {
       setError(findError, friendlyError('need_full_name'));
       nameInput.focus();
       return;
@@ -792,19 +791,19 @@ const RSVP_CONFIG = {
   function demoHandle(action, p) {
     const parties = demoParties();
     if (action === 'lookup') {
-      const query = normalizeName(p.name);
-      if (query.split(' ').length < 2) return { ok: false, error: 'need_full_name' };
+      const query = searchableQuery(p.name);
+      if (!query) return { ok: false, error: 'need_full_name' };
       const best = {};
       DEMO.guests.forEach((g) => {
         const key = (g.party || g.name).toLowerCase();
         const score = Math.max.apply(null, [g.name].concat(g.others).map((n) => nameScore(query, n)));
         if (score >= 0.75 && (!best[key] || score > best[key].score)) best[key] = { score: score, guest: g, key: key };
       });
-      let list = Object.values(best).sort((a, b) => b.score - a.score);
+      let list = Object.values(best).sort((a, b) => b.score - a.score || a.guest.name.localeCompare(b.guest.name));
       if (list.length && list[0].score >= 0.98) list = list.filter((m) => m.score >= 0.98);
       return {
         ok: true,
-        matches: list.slice(0, 3).map((m) => {
+        matches: list.slice(0, 5).map((m) => {
           const party = parties[m.key];
           return { token: 'demo:' + m.key, name: m.guest.name, party: party.members.length > 1 && party.label !== m.guest.name ? party.label : '' };
         }),
@@ -863,8 +862,25 @@ const RSVP_CONFIG = {
     let s = similarity(a, b);
     const shorter = a.length <= b.length ? a : b;
     const longer = shorter === a ? b : a;
-    if (shorter.length >= 3 && longer.indexOf(shorter) === 0) s = Math.max(s, 0.9);
+    if (shorter.length >= 2 && longer.indexOf(shorter) === 0) s = Math.max(s, 0.9);
     return s;
+  }
+  function searchableQuery(raw) {
+    const words = normalizeName(raw).split(' ').filter(Boolean);
+    if (words.length > 1 && words[words.length - 1].length < 2) words.pop();
+    if (!words.length || (words.length === 1 && words[0].length < 2)) return '';
+    return words.join(' ');
+  }
+  function oneWordScore(word, nameWords) {
+    let best = 0;
+    nameWords.forEach((w, i) => {
+      let s = 0;
+      if (word === w) s = i === 0 ? 1 : 0.99;
+      else if (word.length >= 2 && w.indexOf(word) === 0) s = i === 0 ? 0.95 : 0.94;
+      else if (word.length >= 4 && similarity(word, w) >= 0.75) s = 0.8;
+      best = Math.max(best, s);
+    });
+    return best;
   }
   function lastWordSim(typed, actual) {
     let s = similarity(typed, actual);
@@ -874,7 +890,8 @@ const RSVP_CONFIG = {
   function nameScore(query, candidate) {
     const q = normalizeName(query).split(' ').filter(Boolean);
     const c = normalizeName(candidate).split(' ').filter(Boolean);
-    if (q.length < 2 || !c.length) return 0;
+    if (!q.length || !c.length) return 0;
+    if (q.length === 1) return oneWordScore(q[0], c);
     const pair = (qFirst, qLast) => {
       const f = firstNameSim(qFirst, c[0]);
       const l = qLast === q[q.length - 1] ? lastWordSim(qLast, c[c.length - 1]) : similarity(qLast, c[c.length - 1]);
