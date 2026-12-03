@@ -89,8 +89,9 @@ The countdown counts down to the start of the first event (the sealing at 11:30 
 | `rsvpMessage` | Short line above the button | filled in |
 
 **Your RSVP form (`rsvp-form.html`).** This is a standalone page with its own look, on
-purpose, so it feels separate from the main site. Guests type their name, pick their
-invitation, and answer for each event. Answers go to your Google Sheet through the Apps Script
+purpose, so it feels separate from the main site. Guests start typing their name and
+"Is this you?" matches show up right under the box as they type, starting after two letters
+of a first or last name. They tap their name and answer for each event. Answers go to your Google Sheet through the Apps Script
 web app. Its settings live in the `RSVP_CONFIG` block near the bottom of that file:
 
 - `scriptUrl`: your Apps Script web app link (ends in `/exec`). If blank, the page shows a
